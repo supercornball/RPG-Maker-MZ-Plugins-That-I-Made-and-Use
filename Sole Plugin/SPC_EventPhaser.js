@@ -69,11 +69,11 @@
  * @default {"name":"","volume":"90","pitch":"100"}
  *
  * @help
- * The purpose of this plugin is so that you can pas through event, mainly for but not restricted to NPCs,
+ * The purpose of this plugin is so that you can pass through event, mainly for but not restricted to NPCs,
  * the example scenario for that would be when your NPC had a fixed move route loop, and they need to go to a corner or a
  * dead end, of which if your player went to the event/NPC's path, their route won't stop nor they let you out of their way
- * due to the obstacles around the player position. And in that kind of scenario, this plugin fixed the problem by
- * making the player able to (by default) sprint/dash towards the event or the NPC so that they able to both escape and
+ * due to the obstacles around the player position. And in that kind of scenario, this plugin fixes the problem by
+ * making the player able to (by default) sprint/dash towards the event or the NPC so that they are able to both escape and
  * unblock the event/NPC's move route.
  *
  * By default you can change the options from the Parameters panel, but can also do it manually with the comment tag.
