@@ -3,34 +3,34 @@
  * @plugindesc Plugin to allow phasing through an event.
  * @author SuperCornball
  *
- * @param useNameBase
- * @text Use Name-Based
+ * @param useEventName
+ * @text Use Name-Based System
  * @desc Activate detection based on the prefix of the event name.
  * @type boolean
  * @default true
  *
- * @param includePrefixes
- * @parent useNameBase
+ * @param includePrefix
+ * @parent useEventName
  * @text Include Prefixes
  * @desc A list of event name prefixes that can be passed through.
  * @type string[]
  * @default ["NPC_"]
  *
- * @param excludePrefixes
- * @parent useNameBase
+ * @param excludePrefix
+ * @parent useEventName
  * @text Exclude Prefixes
  * @desc A list of event name prefixes that are excluded so that the event remains solid.
  * @type string[]
  * @default ["NPC_Stationary_"]
  *
- * @param useCommentBase
- * @text Use Comment-Based
+ * @param useEventPageComment
+ * @text Use Comment-Based System
  * @desc Activate detection based on <...> comment tag in Event Page.
  * @type boolean
  * @default true
  *
  * @param commentTag
- * @parent useCommentBase
+ * @parent useEventPageComment
  * @text Comment Tag Keyword
  * @desc The keyword to be called in the <...> (without the braces).
  * @type string
@@ -55,7 +55,7 @@
  * @type number
  * @default 81
  *
- * @param pushFrames
+ * @param pushFrameDuration
  * @text Push Duration (Frames)
  * @desc Waiting time for pushing before the activation (60 = 1 second, 0 = instant).
  * @type number
@@ -105,3 +105,120 @@
  * @max 150
  * @default 100
  */
+
+( function() {
+	'use strict';
+	
+	var thisFile = document.currentScript;
+	var pluginName = thisFile
+		? decodeURIComponent( thisFile.src.match( /plugins\/(.+)\.js$/ )[ 1 ] )
+		: 'SPC_EventPhaser';
+	var rawParams = PluginManager.parameters( pluginName );
+
+	var paramUseName = rawParams.useEventName === 'true';
+	var paramInclude = parseStringArray( rawParams.includePrefix );
+	var paramExclude = parseStringArray( rawParams.excludePrefix );
+
+	var paramUseComment = rawParams.useEventPageComment === 'true';
+	var paramTag = String( rawParams.commentTag || '' ).trim();
+
+	var paramMode = String( rawParams.triggerMode || 'dash' );
+	var paramKey = Number( rawParams.customKeyCode || 81 );
+	var paramFrames = Math.max( 0, Number( rawParams.pushFrameDuration || 0 ) );
+	var paramSe = parseSoundStruct( rawParams.phaseSe );
+
+	var isNameActive = paramUseName && paramInclude.length > 0;
+	var isCommentActive = paramUseComment && paramTag.length > 0;
+	if ( !isNameActive && !isCommentActive ) return;
+
+	if ( paramMode === 'customKey' && paramKey > 0 ) {
+		Input.keyMapper[paramKey] = 'eventPhaserKey_' + paramKey;
+	}
+	
+	function parseStringArray( rawJson ) {
+		if ( !rawJson ) return [];
+		try {
+			var arr = JSON.parse( rawJson );
+			return Array.isArray( arr )
+				? arr.map( function( item ) { return String( item || '' ).trim(); } ).filter( Boolean )
+				: [];
+		} catch ( e ) {
+			return [];
+		}
+	}
+
+	function parseSoundStruct( rawJson ) {
+		var fallback = { name: '', volume: 90, pitch: 100, pan: 0 };
+		if ( !rawJson ) return fallback;
+		try {
+			var obj = JSON.parse( rawJson );
+			return {
+				name: String( obj.name || '' ).trim(),
+				volume: Number( obj.volume || 90 ),
+				pitch: Number( obj.pitch || 100 ),
+				pan: 0
+			};
+		} catch ( e ) {
+			return fallback;
+		}
+	}
+
+	function getPageComment( page ) {
+		if ( !page || !Array.isArray( page.list ) ) return '';
+		return page.list
+			.filter( function( cmd ) { return cmd && ( cmd.code === 108 || cmd.code === 408 ); } )
+			.map( function( cmd ) { return cmd.parameters[0]; } )
+			.join( '\n' );
+	}
+
+	function parseCommentTag( text ) {
+		if ( !text ) return null;
+		var escaped = paramTag.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
+		var pattern = new RegExp( '<' + escaped + '(?:\\s*:\\s*([^>]+))?>', 'i' );
+		var match = text.match( pattern );
+		if ( !match ) return null;
+
+		var override = {};
+		if ( match[1] ) {
+			match[1].split( ',' ).forEach( function( pair ) {
+				var seg = pair.split( '=' );
+				if ( seg.length < 2 ) return;
+				var key = seg[0].trim().toLowerCase();
+				var val = seg.slice( 1 ).join( '=' ).trim();
+
+				if ( key === 'global' ) override.global = val.toLowerCase() === 'true';
+				if ( key === 'frames' && !isNaN( Number( val ) ) ) override.frames = Math.max( 0, Number( val ) );
+				if ( key === 'mode' ) override.mode = val.toLowerCase() === 'customkey' ? 'customKey' : val.toLowerCase();
+				if ( key === 'key' && !isNaN( Number( val ) ) ) override.key = Number( val );
+				if ( key === 'se' ) override.seName = val.toLowerCase() === 'none' ? '' : val;
+				if ( key === 'vol' && !isNaN( Number( val ) ) ) override.seVol = Number( val );
+				if ( key === 'pitch' && !isNaN( Number( val ) ) ) override.sePitch = Number( val );
+			} );
+		}
+		return override;
+	}
+
+	function matchEventName( name ) {
+		if ( !isNameActive || !name ) return false;
+		if ( paramExclude.some( function( prefix ) { return name.startsWith( prefix ); } ) ) return false;
+		return paramInclude.some( function( prefix ) { return name.startsWith( prefix ); } );
+	}
+	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	
