@@ -204,21 +204,115 @@
 		return paramInclude.some( function( prefix ) { return name.startsWith( prefix ); } );
 	}
 	
+	var _Game_Event_initialize = Game_Event.prototype.initialize;
+	Game_Event.prototype.initialize = function( mapId, eventId ) {
+		this._globalPhaser = null;
+		this._activePhaser = null;
+		if ( isCommentActive && $dataMap && $dataMap.events[ eventId ] ) {
+			var pageList = $dataMap.events[ eventId ].pages || [];
+			for ( var i = 0; i < pageList.length; i++ ) {
+				var parsed = parseCommentTag( getPageComment( pageList[ i ] ) );
+				if ( parsed && parsed.global ) {
+					this._globalPhaser = parsed;
+					break;
+				}
+			}
+		}
+		_Game_Event_initialize.call( this, mapId, eventId );
+	};
 
+	var _Game_Event_setupPageSettings = Game_Event.prototype.setupPageSettings;
+	Game_Event.prototype.setupPageSettings = function() {
+		_Game_Event_setupPageSettings.call( this );
+		var ev = this.event();
+		var byName = ev ? matchEventName( ev.name ) : false;
+		var byPage = isCommentActive ? parseCommentTag( getPageComment( this.page() ) ) : null;
+		var ov = byPage || this._globalPhaser;
 
+		if ( !byName && !ov ) {
+			this._activePhaser = null;
+			return;
+		}
 
+		ov = ov || {};
+		var activeMode = ov.mode || paramMode;
+		var activeKey = ov.key !== undefined ? ov.key : paramKey;
+		if ( activeMode === 'customKey' && activeKey > 0 ) {
+			Input.keyMapper[ activeKey ] = 'eventPhaserKey_' + activeKey;
+		}
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+		this._activePhaser = {
+			frames: ov.frames !== undefined ? ov.frames : paramFrames,
+			mode: activeMode,
+			key: activeKey,
+			se: {
+				name: ov.seName !== undefined ? ov.seName : paramSe.name,
+				volume: ov.seVol !== undefined ? ov.seVol : paramSe.volume,
+				pitch: ov.sePitch !== undefined ? ov.sePitch : paramSe.pitch,
+				pan: 0
+			}
+		};
+	};
 	
+	var _Game_Player_initialize = Game_Player.prototype.initialize;
+	Game_Player.prototype.initialize = function() {
+		_Game_Player_initialize.call( this );
+		this._phaserFrames = 0;
+		this._phaserPlayedSe = false;
+	};
+
+	Game_Player.prototype.phaserInputOk = function( cfg ) {
+		if ( cfg.mode === 'walk' ) return true;
+		if ( cfg.mode === 'customKey' ) return Input.isPressed( 'eventPhaserKey_' + cfg.key );
+		return this.isDashing();
+	};
+
+	var _Game_Player_update = Game_Player.prototype.update;
+	Game_Player.prototype.update = function( sceneActive ) {
+		_Game_Player_update.call( this, sceneActive );
+		if ( !sceneActive || Input.dir4 === 0 || this.isMoving() ) {
+			if ( this.isMoving() || Input.dir4 === 0 ) {
+				this._phaserFrames = 0;
+				this._phaserPlayedSe = false;
+			}
+			return;
+		}
+
+		var fx = $gameMap.roundXWithDirection( this._x, Input.dir4 );
+		var fy = $gameMap.roundYWithDirection( this._y, Input.dir4 );
+		var target = $gameMap.eventsXyNt( fx, fy ).find( function( e ) {
+			return e.isNormalPriority() && e._activePhaser;
+		} );
+
+		if ( target && this.phaserInputOk( target._activePhaser ) ) {
+			this._phaserFrames++;
+		} else {
+			this._phaserFrames = 0;
+			this._phaserPlayedSe = false;
+		}
+	};
+
+	var _Game_Player_isCollidedWithEvents = Game_Player.prototype.isCollidedWithEvents;
+	Game_Player.prototype.isCollidedWithEvents = function( x, y ) {
+		var solidList = $gameMap.eventsXyNt( x, y ).filter( function( e ) {
+			return e.isNormalPriority();
+		} );
+		if ( solidList.length === 0 ) return false;
+
+		var allCanPass = solidList.every( function( e ) {
+			var c = e._activePhaser;
+			return c && this.phaserInputOk( c ) && this._phaserFrames >= c.frames;
+		}, this );
+
+		if ( allCanPass ) {
+			if ( !this._phaserPlayedSe ) {
+				this._phaserPlayedSe = true;
+				var se = solidList[ 0 ]._activePhaser.se;
+				if ( se && se.name ) AudioManager.playSe( se );
+			}
+			return false;
+		}
+		return _Game_Player_isCollidedWithEvents.call( this, x, y );
+	};
+
+} )();
